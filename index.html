@@ -2272,6 +2272,10 @@
           <input type="text" id="loginUserIdInput" class="input-ctrl" placeholder="Enter your User ID" />
         </div>
         <div class="form-group">
+          <label class="form-label">User Name</label>
+          <input type="text" id="loginUserNameInput" class="input-ctrl" placeholder="Enter your User Name" />
+        </div>
+        <div class="form-group">
           <label class="form-label">Passcode</label>
           <input type="password" id="loginPasscodeInput" class="input-ctrl" placeholder="Enter your passcode" />
         </div>
@@ -7716,8 +7720,11 @@ async function completeFirstAdminSetup() {
       })
     });
     const data = await res.json();
-    if (data.status !== 'ok' || !data.user) {
-      return showToast(data.message || 'Admin registration failed');
+    if (!data || data.status !== 'ok' || !data.user) {
+      const errMsg = (data && data.message) ? data.message : 'Admin registration failed — check Apps Script deployment';
+      const errEl = document.getElementById('pinError');
+      if (errEl) errEl.textContent = errMsg;
+      return showToast(errMsg);
     }
 
     state.userId = data.user.userId;
@@ -7754,16 +7761,17 @@ async function completeFirstAdminSetup() {
 
 async function submitUserLogin() {
   const userId = document.getElementById('loginUserIdInput').value.trim();
+  const userNameInput = document.getElementById('loginUserNameInput') ? document.getElementById('loginUserNameInput').value.trim() : '';
   const passcode = document.getElementById('loginPasscodeInput').value.trim();
 
-  if (!userId || !passcode) return showToast('Enter User ID and Passcode');
+  if (!userId || !userNameInput || !passcode) return showToast('Enter User ID, User Name & Passcode');
   if (!navigator.onLine) return showToast('Internet required to verify user login');
 
   const url = state.scriptUrl || DEFAULT_SCRIPT_URL;
   try {
     const res = await fetch(url, {
       method: 'POST',
-      body: JSON.stringify({ action: 'login', userId, passcode })
+      body: JSON.stringify({ action: 'login', userId, userName: userNameInput, passcode })
     });
     const data = await res.json();
     if (data.status !== 'ok' || !data.user) {
@@ -7935,11 +7943,11 @@ async function loadUsersList() {
         ? '<span class="badge badge-sale">Full Admin Access</span>'
         : permOptions.map(([pk, label]) => {
             const checked = uPerms.includes(pk) ? 'checked' : '';
-            return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;margin-right:8px;"><input type="checkbox" class="u-perm-${escapeHtml(u.userId)}" value="${pk}" ${checked} /> ${label}</label>`;
+            return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;margin-right:8px;"><input type="checkbox" class="u-perm-${escapeHtml(u.userId)}" data-perm-key="${pk}" value="${pk}" ${checked} /> ${label}</label>`;
           }).join('');
 
       return `
-        <div class="tx-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+        <div class="tx-item" data-user-card-id="${encodeURIComponent(u.userId)}" style="flex-direction:column;align-items:stretch;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div>
               <strong>${escapeHtml(u.name)}</strong> <span style="font-size:11.5px;color:var(--text-muted);">(${escapeHtml(u.userId)})</span>
@@ -8000,7 +8008,10 @@ async function submitCreateUser() {
 async function saveUserPermissions(targetUserId) {
   if (state.userRole !== 'ADMIN') return showToast('Admin permission required');
   if (!navigator.onLine) return showToast('Internet required');
-  const perms = Array.from(document.querySelectorAll(`.u-perm-${CSS.escape(targetUserId)}:checked`)).map(c => c.value);
+  const cardEl = document.querySelector(`[data-user-card-id="${encodeURIComponent(targetUserId)}"]`);
+  const perms = cardEl
+    ? Array.from(cardEl.querySelectorAll('input[type="checkbox"][data-perm-key]:checked')).map(c => c.getAttribute('data-perm-key'))
+    : Array.from(document.querySelectorAll(`.u-perm-${CSS.escape(targetUserId)}:checked`)).map(c => c.value);
   const url = state.scriptUrl || DEFAULT_SCRIPT_URL;
   try {
     const res = await fetch(url, {
