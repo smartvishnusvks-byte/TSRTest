@@ -3595,16 +3595,25 @@ async function refreshNeccRate(manual = false) {
     });
     const data = await res.json();
     if (data.status === 'ok' && Number(data.trayRate) > 0) {
+      const isoDate = data.updatedIso || todayStr();
+      const fetchedStamp = data.fetchedAt ? new Date(data.fetchedAt) : new Date();
+      const timeStr = !isNaN(fetchedStamp.getTime())
+        ? fetchedStamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : '';
+      const dateStr = data.updatedDate || fmtDateHyphen(isoDate) || isoDate;
+
       state.todaysRate = Number(data.trayRate);
-      state.todaysRateDate = data.updatedIso || todayStr();
+      state.todaysRateDate = isoDate;
       state.rateSourceType = 'necc';
-      state.rateSourceLabel = `Updated from NECC on ${data.updatedDate}`;
+      state.rateSourceLabel = timeStr
+        ? `Updated from NECC on ${dateStr} at ${timeStr}`
+        : `Updated from NECC on ${dateStr}`;
       saveState();
       applyTodaysRateToForms();
       renderDashboard();
       if (manual) showToast(`Updated from NECC: ${fmtINR(state.todaysRate)}/tray`);
       return true;
-    } else {
+    }else {
       if (manual) showToast(data.message || 'Could not fetch NECC rate');
       return false;
     }
